@@ -31,7 +31,7 @@ HB.mixin Record isOC (A : Type) (X : Type) :=
   ; close_double_perm   : ∀ X i j a b, close j a (open  i a (close j b X)) = close j b (open  i b (close i a X))
   }.
 
-HB.structure Definition OC (A : Type) := { X of isOC A X & }.
+HB.structure Definition OC (A : Type) := { X of isOC A X }.
 
 Notation "M ⟨ k ↜ x ⟩" := (@open _ _  k x M) (at level 10, left associativity).
 Notation "M ⟨ k ↝ x ⟩" := (@close _ _ k x M) (at level 10, left associativity).
@@ -50,10 +50,14 @@ Section Theory.
   Implicit Type (a : A) (x : X).
 
   Lemma idempotent_close_any j i a x : x ⟨ i ↝ a ⟩ = x → x ⟨ j ↝ a ⟩ = x.
-    move=> <-. exact: close_idempotent.
+    intro. crw by apply OC_db.
   Qed.
 
-  Definition freshness a x := x ⟨ ↝ a ⟩ = x.
+  Hint Resolve idempotent_close_any : core.
+
+  Definition freshness a x := (x ⟨ ↝ a ⟩ = x).
+
+  Hint Unfold freshness : core.
 
   Notation "x ♯ M" := (freshness x M) (at level 69).
 
@@ -66,33 +70,35 @@ Section Theory.
   Qed.
 
   Corollary freshness_idempotent_open_close i a x : a ♯ x → x ⟨ i ↜ a ⟩ ⟨ i ↝ a ⟩ = x.
-    move=> ?. rewrite OC_db. eapply idempotent_close_any; eauto.
+     rewrite OC_db. eauto.
   Qed.
 
   Lemma freshness_open_injective i a x y : a ♯ x → a ♯ y → x ⟨ i ↜ a ⟩ = y ⟨ i ↜ a ⟩ → x = y.
     move=> ? ?. move/(congr1 (fun x => x ⟨ i ↝ a ⟩)). do 2 rewrite freshness_idempotent_open_close //.
   Qed.
 
-  Definition local_closedness i x := ∀ j, i <= j → ∃ a, x ⟨ j ↜ a ⟩ = x.
+  Definition local_closedness i x := (∀ j, i <= j → ∃ a, x ⟨ j ↜ a ⟩ = x).
+
+  Hint Unfold local_closedness : core.
 
   Notation "i ≻ x" := (local_closedness i x) (at level 69).
 
   Lemma local_closedness_weaken i j x : i <= j → i ≻ x → j ≻ x.
-    move=> * ? ?. using_hypothesis.
+    intros=> ? ?.  use_hypothesis; lia.
   Qed.
 
   Lemma idempotent_open_renaming i a b x : x ⟨ i ↜ a ⟩ = x → x ⟨ i ↜ b ⟩ = x.
-    move=> <-. exact: open_idempotent.
+    intros; crw by apply OC_db.
   Qed.
 
   Lemma local_closedness_idempotent_open i j a x : i ≻ x → i <= j → x ⟨ j ↜ a ⟩ = x.
-    move=> E /E => [[]] *. eapply idempotent_open_renaming; obvious.
+    move=> E /E => [[]] *; eapply idempotent_open_renaming; obvious.
   Qed.
 
   Corollary local_closedness_idempotent_close_open i a x : i ≻ x → x ⟨ i ↝ a ⟩ ⟨ i ↜ a ⟩ = x.
-    move=> E1. move: (leqnn i). move/E1 => [? ?].
-    rewrite close_open_is_open.
-    erewrite local_closedness_idempotent_open; obvious.
+    move=> E. bind* (leqnn i). inst.
+    rewrite OC_db.
+    eapply local_closedness_idempotent_open; eauto.
   Qed.
 
   Lemma local_closedness_close_injective {i a} {x y} : i ≻ x → i ≻ y → x ⟨ i ↝ a ⟩ = y ⟨ i ↝ a ⟩ → x = y.
@@ -101,29 +107,28 @@ Section Theory.
 
   Lemma freshness_preserved_by_open i b a x : a ♯ x → a ≠ b → a ♯ x ⟨ i ↜ b ⟩.
     move=> ? ?. apply idempotent_close_freshness with (i := 1 + i).
-    rewrite -open_close_comm; obvious.
-    by rewrite freshness_idempotent_close.
+    rewrite -open_close_comm; eauto.
+    rewrite freshness_idempotent_close; eauto.
   Qed.
 
   Lemma local_closedness_preserved_by_open i a j x : j ≻ x → j ≻ x ⟨ i ↜ a ⟩.
-    move=> p k ?. case E: _ / (@eqP _ k i); subst; exists a.
+    move=> p k ?. case_eqp on k i; exists a.
     - by rewrite OC_db.
     - rewrite open_comm; obvious.
       rewrite (local_closedness_idempotent_open _ p); obvious.
   Qed.
 
-  Lemma local_closedness_decremented_by_open i a x : i + 1 ≻ x → i ≻ x ⟨ i ↜ a ⟩.
-    move=> p j ?. case E: _ / (@eqP _ j i); subst; exists a.
-    - by rewrite OC_db.
-    - rewrite open_comm; obvious.
-      rewrite (local_closedness_idempotent_open _ p); obvious; lia.
+  Lemma local_closedness_decremented_by_open i a x : i.+1 ≻ x → i ≻ x ⟨ i ↜ a ⟩.
+    move=> p j ?. case_eqp on j i; exists a;
+      rewrite OC_db; eauto;
+      rewrite (local_closedness_idempotent_open _ p); eauto; lia.
   Qed.
 
   Lemma local_closedness_any_close_open a b i j x : i ≻ x → j ≻ x → x ⟨ i ↝ a ⟩ ⟨ i ↜ b ⟩ = x ⟨ j ↝ a ⟩ ⟨ j ↜ b ⟩.
     move=> *.
-    rewrite -{1}(@local_closedness_idempotent_open j j b x); obvious.
+    rewrite -{1}(@local_closedness_idempotent_open j j b x); eauto.
     rewrite open_double_perm.
-    rewrite (@local_closedness_idempotent_open i i); obvious.
+    rewrite (@local_closedness_idempotent_open i i); eauto.
   Qed.
 
   Lemma freshness_any_open_close i j {a b x} : a ♯ x → b ♯ x → x ⟨ i ↜ a ⟩ ⟨ j ↝ a ⟩ = x ⟨ i ↜ b ⟩ ⟨ j ↝ b ⟩.
@@ -132,37 +137,46 @@ Section Theory.
     rewrite close_double_perm.
     by rewrite (freshness_idempotent_close _ p).
   Qed.
-
-(* TODO
-  Definition supports (S : fset A) (x : X) :=
-    ∀ {a}, a ∉ S → a ♯ x.
-
-  Lemma open_supports {i S a x} : supports S x → supports (S ∪ {{ a }}) (x ⟨ i ↜ a ⟩).
-    unfold supports. move=> ? b ?.
-    have: x ⟨ i ↜ a ⟩ ⟨ i + 1 ↝ b ⟩ = x ⟨ i ↜ a ⟩.
-    rewrite -close_open_comm; crush_ false (@fset_out A).
-    inst. revert_top. by move/idempotent_close_any => ->.
-    exact/idempotent_close_any.
-  Qed.
-
-  Lemma close_atom_supports {i S a x} : supports S x → supports (S ∸ a) (x ⟨ i ↝ a ⟩).
-    move=> f b ?. destruct (reflect_eq b a). destruct_dec.
-    unfold freshness.
-    rewrite close_comm // f.
-    eapply fset_remove_add_back; obvious.
-    reflexivity.
-  Qed.
-*)
-
 End Theory.
 
 Notation "x ♯ M" := (freshness x M)        (at level 69).
 Notation "i ≻ x" := (local_closedness i x) (at level 69).
 
+Hint Unfold freshness local_closedness : core.
+
+Hint Resolve
+  idempotent_close_any freshness_idempotent_close idempotent_close_freshness
+  local_closedness_weaken idempotent_open_renaming local_closedness_idempotent_open : core.
+
 Lemma freshness_preserved_by_close {A : eqType} {X : OC.type A} i (a b : A) (x : X) : a ♯ x → a ♯ x ⟨ i ↝ b ⟩.
-  rewrite /freshness; case E: _ / (@eqP A a b); subst; rewrite OC_db; obvious.
+  case_eqp on a b; autounfold; rewrite OC_db; obvious.
 Qed.
 
+Definition supports {V A} {X : OC.type A} (f : V → A) (S : fin A) (x : X) :=
+  ∀ {v}, f v ∉ S → f v ♯ x.
+
+Section Support.
+  Context (A V : eqType) {f : V → A} (inj : ∀ m n, f m = f n → m = n).
+  Variable X : OC.type A.
+  Implicit Type (f : V → A) (a : A) (x : X).
+
+  Lemma supports_open {i S v x} : supports f S x → supports f (S ∪ {{ f v }}) (x ⟨ i ↜ f v ⟩).
+    rewrite/supports. move=> H1 v' H2. split_not_in_union.
+    have: (x ⟨ i ↜ f v ⟩ ⟨ i + 1 ↝ f v' ⟩ = x ⟨ i ↜ f v ⟩).
+      rewrite -open_close_comm; immediate.
+      inst. by rewrite (freshness_idempotent_close (i + 1) H3).
+      move/inj. subst_top. done.
+    exact/idempotent_close_any.
+  Qed.
+
+  Lemma supports_close {i S v x} : supports f S x → supports f (S ∸ {{ f v }}) (x ⟨ i ↝ f v ⟩).
+     rewrite /supports /freshness. move=> H1 v' H2.
+     case_eqp on (f v) (f v').
+     - do 2 revert_top. move/inj. subst_top. intros _. by rewrite OC_db.
+     - rewrite OC_db; eauto. rewrite H1; eauto.
+       move=> ?. apply H2, fin_in_and_not_implies_diff; split; eauto=> ?. simplify using (@fin_in A). revert_top=> /inj. subst_top. done.
+  Qed.
+End Support.
 
 (*
 Section LC_Increment.

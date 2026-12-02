@@ -1,0 +1,7 @@
+-R theories Contextless
+theories/Finite.v
+theories/Unfinite.v
+theories/PTS.v
+theories/OCSet.v
+theories/LNSet.v
+theories/PTSF.v

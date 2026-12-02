@@ -17,6 +17,7 @@ HB.mixin Record hasUnfinite T := {
 HB.structure Definition Unfinite := { T of hasUnfinite T }.
 HB.structure Definition Generative := { T of hasUnfinite T & hasDecEq T }.
 
+Hint Resolve choose_new unfinite_new : core.
 (*
 HB.mixin Record hasSupport T A of Unfinite A := {
     support : T → fin A
@@ -25,17 +26,17 @@ HB.mixin Record hasSupport T A of Unfinite A := {
 HB.structure Definition Support (A : Unfinite.type) := { T of hasUnfinite T A }.
 *)
 
-Inductive Cofinite {A B : Type} (f : A → B) (P : B → Prop) : Prop :=
-  | cofinite_intro (ℵ₁ : fin B) (ℵ₂ : ∀ (x : A), f x ∉ ℵ₁ → P (f x)) : Cofinite f P.
+Definition Cofinite {A B : Type} (f : A → B) (P : B → Prop) : Prop :=
+  ∃ (ℵ₁ : fin B), ∀ (x : A), f x ∉ ℵ₁ → P (f x).
 
 Notation "'ℵ' x : A ↓ f , P" := (Cofinite (A:=A) f (fun x => P)) (at level 200, x name, A at level 200, right associativity).
 
 Definition choose_unfinite (A : Unfinite.type) {B} (f : B → fin A) (b : B) : { u : A | u ∉ f b }.
-  econstructor. apply unfinite_new.
+  eauto.
 Qed.
 
 Definition choose_singleton (A : Unfinite.type) (a : A) : choose_new {{ a }} ≠ a.
-  move=> Z. apply (unfinite_new {{ a }}). by rewrite Z.
+  move=> ?. apply (unfinite_new {{ a }}). by rw.
 Qed.
 
 Definition unfinite_link {eT T : Type} {f : T -> eT} {g : eT -> T} (canfg : forall x, f (g x) = x) := T.
@@ -47,7 +48,7 @@ Context (canfg : ∀ x, f (g x) = x).
 
 Definition unfinite_link_new     x : unfinite_link canfg     := g (choose_new (fin_map f x)).
 Lemma unfinite_link_unfinite_new x : unfinite_link_new x ∉ x.
- move/(fin_in_map f). rewrite canfg. apply unfinite_new.
+  move/(fin_in_map f). rw by apply unfinite_new.
 Qed.
 
 HB.instance Definition _ := hasUnfinite.Build (unfinite_link canfg) unfinite_link_unfinite_new.
@@ -63,10 +64,14 @@ Section Annotated.
   Inductive Annotated : A → Type :=
   | annotated_unfinite : ∀ a, V → Annotated a.
 
+  Hint Constructors Annotated : core.
+
   Definition Annotated_box := { a : A & Annotated a }.
 
   Definition annotated_box   {a} (x : Annotated a)  : Annotated_box        := existT _ _ x.
   Definition annotated_unbox     (x : Annotated_box): Annotated (projT1 x) := projT2 x.
+
+  Hint Resolve annotated_box annotated_unbox : core.
 
   Definition annotated_erase {a} (x : Annotated a): V :=
     match x with | annotated_unfinite _ x => x end.
@@ -75,6 +80,7 @@ Section Annotated.
   Definition annotated_box_unfinite (a : A) (x : V)    : Annotated_box := existT _ a (annotated_unfinite a x).
   Definition annotated_box_smash    (a : A) (x : Annotated_box): Annotated a :=
     annotated_unfinite a (annotated_box_erase x).
+  Definition annotated_box_rebuild  (a : A) (v : Annotated_box): Annotated_box := annotated_box (annotated_box_smash a v).
 
   Lemma annotated_erase_section     : ∀ a x, annotated_erase     (annotated_unfinite     a x) = x. obvious. Qed.
   Lemma annotated_box_erase_section : ∀ a x, annotated_box_erase (annotated_box_unfinite a x) = x. obvious. Qed.
@@ -95,6 +101,12 @@ Section Annotated.
   Definition unfinite_annotated_box (a : A): ∀ (S : fin Annotated_box), (choose_annotated_box a S) ∉ S :=
     @unfinite_link_unfinite_new _ _ _ _ (annotated_box_erase_section a).
 
+  Lemma choose_annotated_unfinite (a : A) (S : fin Annotated_box): { v : V | (annotated_box_unfinite a v) ∉ S }.
+    bind (choose_annotated_box a S)=> H Z.
+    bind (@unfinite_annotated_box a S) noeqn.
+    rewrite -Z. destruct H. destruct a0. simplify. eauto.
+  Qed.
+
   End Basic.
 
   Definition annotated_map {A B} {a} (v : Annotated a) (f : A → B): Annotated (f a) :=
@@ -102,6 +114,8 @@ Section Annotated.
     | annotated_unfinite a v => annotated_unfinite (f a) v
     end.
 
+  Definition annotated_box_map {A B} (v : Annotated_box A) (f : A → B): Annotated_box B :=
+    annotated_box (annotated_map (annotated_unbox v) f).
 
   Variable A : eqType.
   Implicit Type (a : A).
@@ -123,6 +137,7 @@ Section Annotated.
     - exact: (annotated_eq p1 p2).
     - exact: false.
   Defined.
+
 
   Lemma annotated_box_eqP : Equality.axiom annotated_box_eq.
     move=> [x p1] [y p2] * /=.
